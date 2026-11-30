@@ -1,6 +1,7 @@
 import { arr, done, courtsInUse, defaultMinutes, suggestRounds, standings, makeRound, achievements } from './logic.js'
 
 const $app = document.getElementById('app')
+const $dlg = document.getElementById('score') // outside $app, so remote re-renders don't close it
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const ls = {
   get: k => { try { return localStorage.getItem(k) } catch { return null } },
@@ -78,6 +79,7 @@ const newDraft = () => ({ name: 'Padel ' + new Date().toLocaleDateString(), mode
 
 function route() {
   unsub?.()
+  $dlg.close()
   t = undefined
   code = location.hash.slice(1).toUpperCase() || null
   draft = code === 'NEW' ? newDraft() : null
@@ -85,7 +87,7 @@ function route() {
   // A mistyped code (wrong length, '#', '.', …) is "not found"; Firebase would throw on some characters.
   if (code && !/^[A-Z0-9]{5}$/.test(code)) t = null
   render()
-  if (code && t !== null) unsub = backend.watch(code, v => { t = v; renderSoon() })
+  if (code && t !== null) unsub = backend.watch(code, v => { t = v; render() })
 }
 
 // Clean player name, or null (after telling the user) when it is blank or already used.
@@ -113,18 +115,7 @@ function render() {
     const el = document.getElementById(keep.id)
     if (el) { el.value = keep.v; el.focus() }
   }
-  // Wheels show their value by scroll position; unscored ones rest in the middle.
-  for (const w of $app.querySelectorAll('.wheel')) w.scrollTop = Number(w.dataset.v) * w.children[1].offsetHeight
   drawQR()
-}
-
-// Don't re-render under a finger that is spinning a wheel (e.g. another court saving a score).
-let holdUntil = 0, held
-function renderSoon() {
-  const wait = holdUntil - Date.now()
-  if (wait <= 0) return render()
-  clearTimeout(held)
-  held = setTimeout(renderSoon, wait)
 }
 
 // ---- Screens
@@ -244,18 +235,18 @@ function lobby() {
   ${adminFooter()}`
 }
 
-function matchCard(r, m, i, mine) {
-  const a = arr(m.a), b = arr(m.b), isMe = [...a, ...b].includes(mine), set = done(m)
-  const names = ids => ids.map(nameOf).join(' & ')
-  const nums = Array.from({ length: t.points + 1 }, (_, n) => `<div data-n="${n}">${n}</div>`).join('')
-  const wheel = (side, v, label) => `<div class="wheel-wrap"><div class="wheel ${set ? '' : 'unset'}" tabindex="0"
-    role="spinbutton" aria-label="Score ${esc(label)}" aria-valuemin="0" aria-valuemax="${t.points}" ${set ? `aria-valuenow="${v}"` : ''}
-    data-wheel="${r}-${i}-${side}" data-v="${set ? v : Math.floor(t.points / 2)}"><div></div>${nums}<div></div></div></div>`
-  return `<div class="match ${isMe ? 'me' : ''}">
-    <div class="court muted">Court ${i + 1}${set ? '' : ' · <b>scroll or tap a number</b>'}</div>
-    <span class="names-a">${names(a)}</span>${wheel('a', m.sa, names(a))}<span class="dash">–</span>${wheel('b', m.sb, names(b))}<span>${names(b)}</span>
-  </div>`
+const teamNames = ids => arr(ids).map(nameOf).join('<br>')
+
+// One court on the board; tapping it opens the score sheet.
+function courtCard(r, m, i, mine) {
+  const set = done(m)
+  const team = (ids, s, o) => `<span class="team"><span>${teamNames(ids)}</span><b class="${set && s < o ? 'muted' : ''}">${set ? s : '–'}</b></span>`
+  return `<button class="court ${[...arr(m.a), ...arr(m.b)].includes(mine) ? 'me' : ''} ${set ? '' : 'todo'}" data-act="score" data-r="${r}" data-i="${i}">
+    <span class="head"><span>Court ${i + 1}</span>${set ? '<span>Edit</span>' : '<span class="cta">+ Score</span>'}</span>
+    ${team(m.a, m.sa, m.sb)}${team(m.b, m.sb, m.sa)}
+  </button>`
 }
+const courtBoard = (r, rd, mine) => `<div class="courts">${arr(rd.matches).map((m, i) => courtCard(r, m, i, mine)).join('')}</div>`
 
 function standingsTable() {
   const mine = me()
@@ -277,11 +268,9 @@ function playing() {
   <p class="muted" style="margin-top:0">Round <b>${r + 1}</b> of ${t.numRounds} · ≈ ${fmtDur(left)} left · ends ~${ends}</p>
   ${!mine ? '' : myMatch >= 0 ? `<div class="banner">You play on court ${myMatch + 1}</div>`
     : arr(cur.sit).includes(mine) ? `<div class="banner">You sit out this round</div>` : ''}
-  <div class="card">
-    <h2>Round ${r + 1} · ${t.mode} · to ${t.points}</h2>
-    ${arr(cur.matches).map((m, i) => matchCard(r, m, i, mine)).join('')}
-    ${arr(cur.sit).length ? `<p class="muted">Sitting out: ${arr(cur.sit).map(nameOf).join(', ')}</p>` : ''}
-  </div>
+  <h2>Round ${r + 1} · ${t.mode} · to ${t.points}</h2>
+  ${courtBoard(r, cur, mine)}
+  ${arr(cur.sit).length ? `<p class="muted">Sitting out: ${arr(cur.sit).map(nameOf).join(', ')}</p>` : ''}
   ${isAdmin() ? `<div class="stack" style="margin-bottom:12px">
     <button class="primary" data-act="next" ${missing ? 'disabled' : ''}>${last ? 'Finish tournament' : `Next round →`}</button>
     ${missing ? `<p class="muted" style="text-align:center;margin:0">Enter ${missing} more score${missing > 1 ? 's' : ''} to continue</p>` : ''}
@@ -289,8 +278,7 @@ function playing() {
   </div>` : ''}
   <div class="card"><h2>Standings</h2>${standingsTable()}</div>
   ${r ? `<div class="card"><details><summary>Previous rounds (tap to edit scores)</summary>
-    ${rounds.slice(0, -1).map((rd, ri) => `<h2 style="margin-top:12px">Round ${ri + 1}</h2>` +
-      arr(rd.matches).map((m, i) => matchCard(ri, m, i, mine)).join('')).reverse().join('')}
+    ${rounds.slice(0, -1).map((rd, ri) => `<h2 style="margin-top:12px">Round ${ri + 1}</h2>` + courtBoard(ri, rd, mine)).reverse().join('')}
   </details></div>` : ''}
   ${adminFooter()}`
 }
@@ -408,6 +396,19 @@ const actions = {
     if (rounds.length >= t.numRounds) return save({ status: 'done' })
     save({ ['rounds/' + rounds.length]: makeRound(t) })
   },
+  score({ r, i }) {
+    const m = arr(arr(t.rounds)[r]?.matches)[i]
+    if (!m) return
+    $dlg.dataset.key = `${r}/matches/${i}`
+    $dlg.innerHTML = `<div>
+      <div class="top"><h2 style="flex:1;margin:0">Round ${+r + 1} · Court ${+i + 1} · to ${t.points}</h2>
+        <button data-close aria-label="Close">✕</button></div>
+      <div class="vs"><span>${teamNames(m.a)}</span><span class="muted">vs</span><span>${teamNames(m.b)}</span></div>
+      <div class="scores">${Array.from({ length: t.points + 1 }, (_, sa) =>
+        `<button data-sa="${sa}" class="${m.sa === sa ? 'on' : ''}">${sa}–${t.points - sa}</button>`).join('')}</div>
+    </div>`
+    $dlg.showModal()
+  },
   end() {
     if (confirm('End the tournament now? Current standings become final.')) save({ status: 'done' })
   },
@@ -445,40 +446,14 @@ $app.addEventListener('input', e => {
   if (k === 'points') render()
 })
 
-// ---- Score wheels. Fixed total: setting one side fills the other (e.g. to 24: 15 → 9).
-function setScore(key, v) {
-  const [r, i, side] = key.split('-')
-  const m = arr(arr(t.rounds)[r]?.matches)[i]
-  if (!m) return
-  const sa = side === 'a' ? v : t.points - v
-  holdUntil = 0
-  if (done(m) && m.sa === sa) return render() // snap back to the stored value
-  save({ [`rounds/${r}/matches/${i}/sa`]: sa, [`rounds/${r}/matches/${i}/sb`]: t.points - sa })
-}
-// Only user gestures count: setting scrollTop in render() also fires scroll events.
-for (const ev of ['pointerdown', 'touchstart', 'wheel'])
-  $app.addEventListener(ev, e => {
-    const w = e.target.closest?.('.wheel')
-    if (w) (w._touched = true), (holdUntil = Date.now() + 1500)
-  }, { capture: true, passive: true })
-$app.addEventListener('scroll', e => {
-  const w = e.target
-  if (!w.classList?.contains('wheel') || !w._touched) return
-  holdUntil = Date.now() + 1500
-  clearTimeout(w._timer)
-  w._timer = setTimeout(() => setScore(w.dataset.wheel, Math.round(w.scrollTop / w.children[1].offsetHeight)), 180)
-}, true)
-$app.addEventListener('click', e => {
-  const n = e.target.closest('.wheel [data-n]')
-  if (n) setScore(n.parentElement.dataset.wheel, Number(n.dataset.n))
-})
-$app.addEventListener('keydown', e => {
-  const w = e.target.closest?.('.wheel')
-  const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]
-  if (!w || !d) return
-  e.preventDefault()
-  setScore(w.dataset.wheel, Math.max(0, Math.min(t.points, Number(w.dataset.v) + d)))
-  requestAnimationFrame(() => document.querySelector(`[data-wheel="${w.dataset.wheel}"]`)?.focus())
+// ---- Score sheet. Fixed total: each button is a full result (e.g. to 24: 15–9), one tap saves it.
+$dlg.addEventListener('click', e => {
+  const b = e.target.closest('button')
+  if (e.target === $dlg || b?.dataset.close != null) return $dlg.close() // backdrop or ✕
+  if (!b || !t?.rounds) return
+  const sa = Number(b.dataset.sa), k = 'rounds/' + $dlg.dataset.key
+  save({ [k + '/sa']: sa, [k + '/sb']: t.points - sa })
+  $dlg.close()
 })
 
 // ---- Shareable "wrapped" picture (1080x1920, story format), drawn on a canvas: no dependencies.

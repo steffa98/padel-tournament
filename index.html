@@ -46,23 +46,29 @@
   ul.players { list-style: none; padding: 0; margin: 0; }
   ul.players li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
   ul.players li button { min-height: 36px; padding: 0 12px; }
-  .match { display: grid; grid-template-columns: 1fr auto auto auto 1fr; align-items: center; gap: 6px;
-    padding: 10px; border-radius: 12px; border: 1px solid var(--line); margin-top: 8px; }
-  .match .court { grid-column: 1 / -1; }
-  .match .names-a { text-align: right; }
-  .match span, ul.players li > span, td { overflow-wrap: anywhere; } /* 24-char names without spaces */
-  .match.me, tr.me td { background: var(--hl); }
-  .dash { color: var(--muted); }
-  /* Scroll wheel: 3 rows visible, the middle one (between the lines) is the value. */
-  .wheel-wrap { position: relative; width: 58px; height: 132px; }
-  .wheel-wrap::after { content: ""; position: absolute; inset: 44px 0; border-block: 2px solid var(--accent); pointer-events: none; }
-  .wheel { height: 100%; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain;
-    border-radius: 10px; background: var(--bg); touch-action: pan-y;
-    -webkit-mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent); mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent); }
-  .wheel::-webkit-scrollbar { display: none; }
-  .wheel > div { height: 44px; line-height: 44px; text-align: center; scroll-snap-align: center; font-size: 1.35rem; font-weight: 700; cursor: pointer; }
-  .wheel.unset > div { opacity: .35; }
-  .wheel:focus-visible { outline: 2px solid var(--accent); }
+  /* Court board: 2 courts side by side, 4 courts as a 2x2 grid, so a whole round fits on one phone screen. */
+  .courts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .court { display: flex; flex-direction: column; gap: 6px; height: auto; padding: 10px 12px; text-align: left; border-radius: 14px; }
+  .court:only-child { grid-column: 1 / -1; }
+  .court.todo { border: 2px dashed var(--accent); }
+  .court.me, tr.me td { background: var(--hl); }
+  .court.me { border-color: var(--accent); }
+  .court .head { display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .court .cta { color: var(--accent); font-weight: 700; }
+  .team { display: flex; align-items: center; gap: 8px; min-height: 2.6em; }
+  .team + .team { border-top: 1px solid var(--line); padding-top: 6px; }
+  .team > span { flex: 1; line-height: 1.25; }
+  .team > b { font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+  .court span, .vs span, ul.players li > span, td { overflow-wrap: anywhere; } /* 24-char names without spaces */
+  /* Score sheet: bottom sheet with one big button per possible result. */
+  dialog { width: 100%; max-width: 560px; max-height: 90dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0;
+    background: var(--card); color: var(--text); }
+  dialog::backdrop { background: rgb(0 0 0 / .55); }
+  dialog > div { padding: 16px; }
+  .vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; text-align: center; font-weight: 600; margin: 8px 0 12px; }
+  .scores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .scores button { padding: 0; min-height: 52px; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .scores .on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .award { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
   .award .icon { font-size: 2rem; }
   .banner { background: var(--hl); border-radius: 12px; padding: 12px; margin-bottom: 12px; font-weight: 600; }
@@ -75,6 +81,7 @@
 </head>
 <body>
 <main id="app"><p class="muted">Loading…</p></main>
+<dialog id="score"></dialog>
 <script>
   // Firebase web config: syncs tournaments between phones (see README.md). Not a secret; access is
   // controlled by database.rules.json. Set to null to run on a single device only.

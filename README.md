@@ -13,9 +13,10 @@ Firebase Realtime Database to sync phones.
    and enter their name. Joining stops at **Max players**. Before the start the organiser can add players
    who have no phone, rename (✎) or remove (✕) players, and edit the rules.
 3. Rounds follow the number of players who actually joined, unless the organiser set them by hand.
-4. **Start**: each round shows who plays on which court and who sits out. Anyone can enter a score by
-   scrolling (or tapping) the number wheel; setting one side fills the other (e.g. to 24: 15 → 9).
-   Standings update on every phone.
+4. **Start**: each round shows a court board (2 courts side by side, 4 courts as a 2×2 grid, so a whole
+   round fits on one phone screen) with who plays where, your own court highlighted, and who sits out.
+   Courts still missing a score have a dashed border. Anyone can tap a court and pick the final result
+   (e.g. to 24: 15–9) in one tap. Standings update on every phone.
 5. **Next round** unlocks only when every match has a result. **End tournament now** works at any time
    and freezes the current standings (organiser only).
 6. The final screen shows the podium and a "Tournament wrapped" with random fun achievements
