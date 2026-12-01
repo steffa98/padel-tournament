@@ -57,6 +57,25 @@ const play = (t, rounds, score = (m, i) => 24 - i) => {
   assert.ok(standings(t).every(p => p.played === 0))
 }
 
+// Final round: 10 players / 2 courts -> top 4 play the Final (1st+4th vs 2nd+3rd), 5-8 on court 2,
+// the 2 lowest sit out. The Final doesn't add to standings; the other matches do.
+{
+  const { makeFinal } = await import('./logic.js')
+  const t = { courts: 2, players: players(10), rounds: [{ matches: Array.from({ length: 5 }, (_, i) =>
+    ({ a: ['p' + 2 * i], b: ['p' + (2 * i + 1)], sa: 20 - 2 * i, sb: 9 - i })) }] } // ranks p0,p2,p4,…,p1,p3,…
+  const rank = standings(t).map(p => p.id)
+  const f = makeFinal(t)
+  assert.deepEqual(f.matches[0], { a: [rank[0], rank[3]], b: [rank[1], rank[2]], final: true })
+  assert.deepEqual(f.matches[1], { a: [rank[4], rank[7]], b: [rank[5], rank[6]] })
+  assert.deepEqual(f.sit, rank.slice(8))
+  f.matches.forEach(m => ((m.sa = 24), (m.sb = 0)))
+  const before = Object.fromEntries(standings(t).map(p => [p.id, p.pts]))
+  t.rounds.push(f)
+  const after = Object.fromEntries(standings(t).map(p => [p.id, p.pts]))
+  assert.equal(after[rank[0]], before[rank[0]], 'Final not counted')
+  assert.equal(after[rank[4]], before[rank[4]] + 24, 'other final-round matches counted')
+}
+
 console.log('logic ok')
 
 // Achievements: deterministic per seed, well-formed, facts match the data.

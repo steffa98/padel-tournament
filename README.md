@@ -19,6 +19,11 @@ Firebase Realtime Database to sync phones.
    (e.g. to 24: 15–9) in one tap. Standings update on every phone.
 5. **Next round** unlocks only when every match has a result. **End tournament now** works at any time
    and freezes the current standings (organiser only).
+   - **+1 round** adds one more round to the plan; tap it again for each extra round.
+   - **🏆 Final round** (once the current round is scored) makes the last round: the top 4 play the Final on
+     court 1 (1st + 4th vs 2nd + 3rd, the most balanced split), players 5-8, 9-12, … play on the other courts
+     the same way, and the lowest ranked sit out if there aren't enough courts. The Final's winners are the
+     champions and its points don't count in the standings; the other final-round matches count as normal.
 6. The final screen shows the podium and a "Tournament wrapped" with random fun achievements
    (Demolition, Nail-biter, On fire, Dream team, The Wall, …). **Share results picture** creates a
    story-sized PNG and opens the phone's share sheet (or downloads it on desktop).

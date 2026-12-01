@@ -1,4 +1,4 @@
-import { arr, done, courtsInUse, defaultMinutes, suggestRounds, standings, makeRound, achievements } from './logic.js'
+import { arr, done, courtsInUse, defaultMinutes, suggestRounds, standings, makeRound, makeFinal, achievements } from './logic.js'
 
 const $app = document.getElementById('app')
 const $dlg = document.getElementById('score') // outside $app, so remote re-renders don't close it
@@ -242,7 +242,7 @@ function courtCard(r, m, i, mine) {
   const set = done(m)
   const team = (ids, s, o) => `<span class="team"><span>${teamNames(ids)}</span><b class="${set && s < o ? 'muted' : ''}">${set ? s : '–'}</b></span>`
   return `<button class="court ${[...arr(m.a), ...arr(m.b)].includes(mine) ? 'me' : ''} ${set ? '' : 'todo'}" data-act="score" data-r="${r}" data-i="${i}">
-    <span class="head"><span>Court ${i + 1}</span>${set ? '<span>Edit</span>' : '<span class="cta">+ Score</span>'}</span>
+    <span class="head"><span>${m.final ? '🏆 Final' : `Court ${i + 1}`}</span>${set ? '<span>Edit</span>' : '<span class="cta">+ Score</span>'}</span>
     ${team(m.a, m.sa, m.sb)}${team(m.b, m.sb, m.sa)}
   </button>`
 }
@@ -263,17 +263,21 @@ function playing() {
   const myMatch = arr(cur.matches).findIndex(m => [...arr(m.a), ...arr(m.b)].includes(mine))
   const last = r + 1 >= t.numRounds
   const missing = arr(cur.matches).filter(m => !done(m)).length
+  const isFinal = arr(cur.matches)[0]?.final
   return `
   ${top(esc(t.name))}
   <p class="muted" style="margin-top:0">Round <b>${r + 1}</b> of ${t.numRounds} · ≈ ${fmtDur(left)} left · ends ~${ends}</p>
-  ${!mine ? '' : myMatch >= 0 ? `<div class="banner">You play on court ${myMatch + 1}</div>`
+  ${!mine ? '' : myMatch >= 0 ? `<div class="banner">You play ${myMatch === 0 && isFinal ? 'the 🏆 Final ' : ''}on court ${myMatch + 1}</div>`
     : arr(cur.sit).includes(mine) ? `<div class="banner">You sit out this round</div>` : ''}
-  <h2>Round ${r + 1} · ${t.mode} · to ${t.points}</h2>
+  <h2>${isFinal ? 'Final round' : `Round ${r + 1}`} · ${t.mode} · to ${t.points}</h2>
   ${courtBoard(r, cur, mine)}
   ${arr(cur.sit).length ? `<p class="muted">Sitting out: ${arr(cur.sit).map(nameOf).join(', ')}</p>` : ''}
   ${isAdmin() ? `<div class="stack" style="margin-bottom:12px">
     <button class="primary" data-act="next" ${missing ? 'disabled' : ''}>${last ? 'Finish tournament' : `Next round →`}</button>
     ${missing ? `<p class="muted" style="text-align:center;margin:0">Enter ${missing} more score${missing > 1 ? 's' : ''} to continue</p>` : ''}
+    ${isFinal ? '' : `<div class="row">
+      <button data-act="addRound" style="flex:1">+1 round</button>
+      <button data-act="final" style="flex:1" ${missing ? 'disabled' : ''}>🏆 Final round</button></div>`}
     <button class="danger" data-act="end">End tournament now</button>
   </div>` : ''}
   <div class="card"><h2>Standings</h2>${standingsTable()}</div>
@@ -283,15 +287,24 @@ function playing() {
   ${adminFooter()}`
 }
 
+// Winners of the Final if one was won (a draw falls back), else the top 3 by points. Names unescaped.
+function podium() {
+  const f = arr(t.rounds).flatMap(r => arr(r.matches)).find(m => m.final && done(m) && m.sa !== m.sb)
+  if (!f) return standings(t).slice(0, 3).map((p, i) => ({ medal: ['🥇', '🥈', '🥉'][i], name: p.name, note: p.pts + ' pts' }))
+  const [w, l] = f.sa > f.sb ? [f.a, f.b] : [f.b, f.a], hi = Math.max(f.sa, f.sb), lo = Math.min(f.sa, f.sb)
+  const team = ids => arr(ids).map(id => t.players?.[id]?.name ?? '?').join(' & ')
+  return [{ medal: '🏆', name: team(w), note: `final ${hi}–${lo}` }, { medal: '🥈', name: team(l), note: 'runners-up' }]
+}
+
 function finished() {
-  const s = standings(t), played = arr(t.rounds).filter(r => arr(r.matches).some(done)).length
+  const played = arr(t.rounds).filter(r => arr(r.matches).some(done)).length
   const awards = achievements(t, code)
   return `
   ${top('🏆 ' + esc(t.name))}
   <p class="muted" style="margin-top:0">Finished after ${played} of ${t.numRounds} rounds${played < t.numRounds ? ' (ended early)' : ''}.</p>
   ${!played ? '<div class="card"><p style="margin:0">No matches were scored, so there is no winner.</p></div>' : `
   <div class="card">
-    ${s.slice(0, 3).map((p, i) => `<div class="estimate">${['🥇', '🥈', '🥉'][i]} ${esc(p.name)} <span class="muted">· ${p.pts} pts</span></div>`).join('')}
+    ${podium().map(p => `<div class="estimate">${p.medal} ${esc(p.name)} <span class="muted">· ${p.note}</span></div>`).join('')}
   </div>
   <div class="card wrapped">
     <h2>Tournament wrapped</h2>
@@ -409,6 +422,15 @@ const actions = {
     </div>`
     $dlg.showModal()
   },
+  addRound() {
+    save({ numRounds: t.numRounds + 1 })
+  },
+  final() {
+    const rounds = arr(t.rounds)
+    if (arr(rounds.at(-1).matches).some(m => !done(m))) return
+    if (confirm('Start the final round? The top 4 play the Final on court 1 and it decides the champions. It is the last round.'))
+      save({ numRounds: rounds.length + 1, ['rounds/' + rounds.length]: makeFinal(t) })
+  },
   end() {
     if (confirm('End the tournament now? Current standings become final.')) save({ status: 'done' })
   },
@@ -512,10 +534,10 @@ function wrappedImage() {
   line(t.name, 80, 270, 84, { weight: 800 })
   line(`${t.mode[0].toUpperCase() + t.mode.slice(1)} · ${s.length} players · ${played} round${played === 1 ? "" : "s"}`, 80, 335, 38, { weight: 500, color: 'rgba(255,255,255,.8)' })
   card(400, 330)
-  s.slice(0, 3).forEach((p, i) => {
+  podium().forEach((p, i) => {
     const y = 490 + i * 95
-    line(['🥇', '🥈', '🥉'][i] + ' ' + p.name, 120, y, 58, { max: 680 })
-    line(p.pts + ' pts', W - 120, y, 46, { weight: 600, align: 'right', color: '#c6ff3d', max: 200 })
+    line(p.medal + ' ' + p.name, 120, y, 58, { max: 620 })
+    line(p.note, W - 120, y, 46, { weight: 600, align: 'right', color: '#c6ff3d', max: 260 })
   })
   achievements(t, code).forEach((a, i) => {
     const y = 780 + i * 245

@@ -25,7 +25,7 @@ export function standings(t) {
   for (const [id, p] of Object.entries(t.players || {})) s[id] = { id, name: p.name, pts: 0, won: 0, played: 0 }
   for (const r of arr(t.rounds))
     for (const m of arr(r.matches)) {
-      if (!done(m)) continue
+      if (!done(m) || m.final) continue // the Final decides the champions, not standings points
       for (const [team, my, their] of [[m.a, m.sa, m.sb], [m.b, m.sb, m.sa]])
         for (const id of arr(team)) {
           const p = s[id]
@@ -94,6 +94,20 @@ export function makeRound(t) {
     if (total < bestCost) (bestCost = total), (best = ms)
   }
   return { matches: best, sit }
+}
+
+// Final round: groups of 4 by ranking (court 1 = top 4 = the Final, then 5-8, …). For 4 players sorted by
+// points, 1st+4th vs 2nd+3rd is always the split with the closest team totals. Lowest ranked sit out.
+export function makeFinal(t) {
+  const ids = standings(t).map(p => p.id)
+  const playing = courtsInUse(t, ids.length) * 4
+  const matches = []
+  for (let i = 0; i < playing; i += 4) {
+    const [p1, p2, p3, p4] = ids.slice(i, i + 4)
+    matches.push({ a: [p1, p4], b: [p2, p3] })
+  }
+  matches[0].final = true
+  return { matches, sit: ids.slice(playing) }
 }
 
 // Seeded RNG (mulberry32) so every phone picks the same "random" achievements for a tournament.
