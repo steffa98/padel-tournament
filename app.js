@@ -13,6 +13,7 @@ const rid = (n, abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789') =>
 // ---- Sync backend: Firebase Realtime Database if configured, else localStorage (one device, syncs across tabs).
 // Tournaments are deleted KEEP_DAYS after creation; must match the 30 days (2592000000 ms) in database.rules.json.
 const KEEP_DAYS = 30, DAY = 86400000
+const COFFEE_URL = 'https://revolut.me/andreao2ej'
 let backend
 if (window.FIREBASE_CONFIG) {
   const V = 'https://www.gstatic.com/firebasejs/10.12.2/'
@@ -312,7 +313,12 @@ function finished() {
   </div>
   <button class="primary" data-act="shareImage" style="margin-bottom:12px">📸 Share results picture</button>`}
   <div class="card"><h2>Final standings</h2>${standingsTable()}</div>
-  <a class="button primary" href="#new">New tournament</a>`
+  <a class="button primary" href="#new">New tournament</a>
+  ${played && !ls.get('coffee_' + code) ? `<div class="coffee-space"></div><div class="coffee" role="status">
+    <span>☕ Enjoyed the app?</span>
+    <a href="${COFFEE_URL}" target="_blank" rel="noopener" data-act="coffee">Buy me a coffee</a>
+    <button class="link" data-act="coffee" aria-label="Close">✕</button>
+  </div>` : ''}`
 }
 
 const adminFooter = () => isAdmin() ? '' :
@@ -443,6 +449,11 @@ const actions = {
     a.href = URL.createObjectURL(file)
     a.download = file.name
     a.click()
+  },
+  // Shown once per tournament per device: closing it or tapping the link hides it for good.
+  coffee() {
+    ls.set('coffee_' + code, '1')
+    $app.querySelector('.coffee')?.remove()
   },
   unlock() {
     if (confirm('Show organiser controls (settings, start, next round, end) on this device?')) {
